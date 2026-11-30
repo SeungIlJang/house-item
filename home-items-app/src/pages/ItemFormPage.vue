@@ -200,6 +200,7 @@ async function changeHome() {
 // 등록하면 이 화면으로 돌아와 새 보관장소가 선택된다(placePicker 참고). 작성 중인 내용은 그대로 남는다.
 function goCreateRoom() {
   if (!form.value.homeId) return
+  keepDraft = true
   router.push({ path: `/homes/${form.value.homeId}/rooms`, query: { create: '1', returnTo: 'item' } })
 }
 
@@ -316,8 +317,9 @@ const photoLimitMessage = tr(
 /** 한도 안에서만 사진을 추가한다. 넘치면 false 를 돌려준다. */
 function addPendingPhoto(photo: PendingPhoto): boolean {
   if (photosFull.value) return false
+  const isFirst = photoCount.value === 0
   pendingPhotos.value.push(photo)
-  void queueLabelRead(photo)
+  if (isFirst) void queueLabelRead(photo) // 이름·유통기한은 첫 번째 사진에서만 읽는다
   return true
 }
 
@@ -330,16 +332,18 @@ async function pendingPhotoFile(p: PendingPhoto): Promise<File | null> {
 }
 
 // ── 사진에서 이름·유통기한 읽기 ──
-// 사진을 추가하면 서버의 AI 가 읽어, 비어 있는 이름·유효기간 칸만 채운다(이미 적은 값은 건드리지 않는다).
-// 틀릴 수 있으므로 무엇을 채웠는지 사진 아래에 알려 주고 사용자가 확인하게 한다.
+// 첫 번째 사진을 추가하면 서버의 AI 가 읽어, 비어 있는 이름·유효기간 칸만 채운다(이미 적은 값은 건드리지 않는다).
+// 둘째 사진부터는 읽지 않는다. 틀릴 수 있으므로 무엇을 채웠는지 사진 아래에 알려 주고 사용자가 확인하게 한다.
 const labelReading = ref(false)
 const labelNotes = ref<string[]>([])
+// 사진에서 읽어 채운 값. 그 사진을 지우면 (사용자가 고치지 않았을 때) 함께 지운다.
+let labelFilled: { name?: string; expirationDate?: string } = {}
 let labelQueue: Promise<void> = Promise.resolve()
-let labelRound = 0 // 화면을 비우면(reset) 올라간다. 그 전에 시작한 읽기 결과는 버린다.
+let labelRound = 0 // 화면을 비우거나 읽은 사진을 지우면 올라간다. 그 전에 시작한 읽기 결과는 버린다.
 
 const needsLabel = () => !form.value.name.trim() || !form.value.expirationDate
 
-/** 한 장씩 차례로 읽는다. 앞 사진에서 두 칸이 다 채워지면 뒤 사진은 읽지 않는다(하루 읽기 횟수를 아낀다). */
+/** 앞선 읽기가 끝난 뒤에 읽는다(사진을 지우고 다시 찍은 경우 순서를 지킨다). */
 function queueLabelRead(photo: PendingPhoto): Promise<void> {
   const round = labelRound
   labelQueue = labelQueue.then(async () => {
@@ -359,6 +363,7 @@ function queueLabelRead(photo: PendingPhoto): Promise<void> {
 function applyLabel(read: NonNullable<Awaited<ReturnType<typeof readLabel>>>) {
   if (read.expirationDate && !form.value.expirationDate) {
     form.value.expirationDate = read.expirationDate
+    labelFilled.expirationDate = read.expirationDate
     const past = read.expirationDate < localToday() ? tr(' (이미 지난 날짜)', ' (already past)') : ''
     // 영어 화면에서는 날짜 칸에 보이는 것과 같은 모양(2026-03-01)으로 적는다.
     const dateText = isKorean ? formatKoreanDate(read.expirationDate) : read.expirationDate
@@ -373,6 +378,7 @@ function applyLabel(read: NonNullable<Awaited<ReturnType<typeof readLabel>>>) {
   }
   if (read.name && !form.value.name.trim()) {
     form.value.name = read.name
+    labelFilled.name = read.name
     labelNotes.value.push(tr(`이름 '${read.name}'`, `name '${read.name}'`))
   }
 }
@@ -380,6 +386,16 @@ function applyLabel(read: NonNullable<Awaited<ReturnType<typeof readLabel>>>) {
 function clearLabelNotes() {
   labelRound++
   labelNotes.value = []
+  labelFilled = {}
+}
+
+/** 읽은 사진을 지웠을 때: 그 사진에서 채운 값과 안내를 지운다. 사용자가 고친 값은 그대로 둔다. */
+function undoLabel() {
+  if (labelFilled.name !== undefined && form.value.name === labelFilled.name) form.value.name = ''
+  if (labelFilled.expirationDate !== undefined && form.value.expirationDate === labelFilled.expirationDate) {
+    form.value.expirationDate = ''
+  }
+  clearLabelNotes()
 }
 
 // 웹(브라우저)용 파일 입력
@@ -491,6 +507,11 @@ function revokeIfBlob(url: string) {
 function removePendingPhoto(index: number) {
   revokeIfBlob(pendingPhotos.value[index].previewUrl)
   pendingPhotos.value.splice(index, 1)
+  // 이름·유통기한을 읽은 사진(첫 번째)을 지웠으면 읽은 내용도 지우고, 새로 첫 번째가 된 사진을 읽는다.
+  if (index === 0 && images.value.length === 0) {
+    undoLabel()
+    if (pendingPhotos.value[0]) void queueLabelRead(pendingPhotos.value[0])
+  }
 }
 
 function clearPendingPhotos() {
@@ -508,8 +529,18 @@ async function deleteExistingImage(imageId: number) {
   }
 }
 
+// 보관장소를 만들러 잠깐 나갔다 돌아올 때만 true. 그때는 작성 중인 내용을 그대로 둔다.
+let keepDraft = false
+
 async function load() {
   loading.value = true
+  // 등록 화면에 새로 들어오면 항상 빈 화면에서 시작한다(지난번에 쓰다 만 이름·사진·읽은 내용을 남기지 않는다).
+  if (!isEdit.value && !keepDraft) {
+    reset()
+    form.value.homeId = null // 아래에서 마지막으로 등록한 집을 고른다
+    streak.value = 0
+  }
+  keepDraft = false
   try {
     homes.value = await homeApi.list()
     categories.value = await categoryApi.list()
@@ -533,12 +564,6 @@ async function load() {
       await loadRooms(item.homeId)
       await loadStorages(item.roomId)
     } else if (homes.value.length > 0) {
-      // 계속 등록하다가 다른 화면으로 나갔다 돌아온 경우: 작성 중인 내용이 없으면 새 등록이므로 장소를 비운다.
-      if (!form.value.name.trim() && pendingPhotos.value.length === 0) {
-        form.value.roomId = null
-        form.value.storageLocationId = null
-        streak.value = 0
-      }
       // 보관장소를 만들고 돌아온 경우처럼 이미 고른 집이 있으면 유지한다.
       // 없으면 마지막으로 물건을 등록한 집, 그것도 없으면 첫 번째 집(내 물건 화면과 같은 기준).
       if (!homes.value.some((h) => h.id === form.value.homeId)) {
