@@ -22,7 +22,7 @@ import {
   onIonViewWillEnter,
 } from '@ionic/vue'
 import { addOutline, chevronForward, reorderThreeOutline } from 'ionicons/icons'
-import { roomApi } from '@/api'
+import { itemApi, roomApi } from '@/api'
 import { extractErrorMessage } from '@/api/client'
 import { useToast } from '@/composables/useToast'
 import type { Room } from '@/types/api'
@@ -52,6 +52,14 @@ async function load() {
   }
 }
 
+// 같은 집에 같은 이름의 보관장소가 이미 있으면 알려 주고 true 를 돌려준다(서버도 같은 검사를 한다).
+function nameTaken(name: string, exceptId?: number): boolean {
+  const key = name.trim().toLowerCase()
+  if (!rooms.value.some((r) => r.id !== exceptId && r.name.trim().toLowerCase() === key)) return false
+  toast.error(tr('이미 같은 이름의 보관장소가 있어요.', 'A place with that name already exists.'))
+  return true
+}
+
 async function promptCreate() {
   const alert = await alertController.create({
     header: tr('보관장소 등록', 'Add place'),
@@ -62,6 +70,7 @@ async function promptCreate() {
         text: tr('등록', 'Add'),
         handler: async (data) => {
           if (!data.name?.trim()) return
+          if (nameTaken(data.name)) return false // 창을 닫지 않고 이름을 고치게 한다
           try {
             const room = await roomApi.create(homeId, data.name.trim())
             if (fromItemForm) {
@@ -150,6 +159,7 @@ async function promptEdit(room: Room) {
         text: tr('저장', 'Save'),
         handler: async (data) => {
           if (!data.name?.trim()) return
+          if (nameTaken(data.name, room.id)) return false
           try {
             await roomApi.update(room.id, data.name.trim(), undefined, room.sortOrder)
             await load()
@@ -164,12 +174,27 @@ async function promptEdit(room: Room) {
 }
 
 async function confirmDelete(room: Room) {
+  // 이 보관장소에 등록된 물건 수를 먼저 확인한다. 물건이 있으면 경고를 보여 주고, 확인해야 삭제한다.
+  let itemCount: number
+  try {
+    itemCount = (await itemApi.search({ roomId: room.id, size: 1 })).totalElements
+  } catch (e) {
+    toast.error(extractErrorMessage(e))
+    return
+  }
+  const spots = tr(
+    `'${room.name}'을(를) 삭제하면 하위 수납공간도 함께 삭제됩니다.`,
+    `Deleting '${room.name}' also deletes the storage spots inside it.`,
+  )
   const alert = await alertController.create({
-    header: tr('보관장소 삭제', 'Delete place'),
-    message: tr(
-      `'${room.name}'을 삭제하면 하위 수납공간도 함께 삭제됩니다.`,
-      `Deleting '${room.name}' also deletes the storage spots inside it.`,
-    ),
+    header: itemCount > 0 ? tr('물건이 있는 보관장소예요', 'This place has items') : tr('보관장소 삭제', 'Delete place'),
+    message:
+      itemCount > 0
+        ? tr(
+            `'${room.name}'에 물건 ${itemCount}개가 등록되어 있어요. 삭제해도 물건은 지워지지 않지만 보관장소가 비워집니다. 하위 수납공간도 함께 삭제됩니다. 그래도 삭제할까요?`,
+            `'${room.name}' has ${itemCount === 1 ? '1 item' : `${itemCount} items`}. They will not be deleted, but they will no longer have a place. The storage spots inside it are also deleted. Delete anyway?`,
+          )
+        : spots,
     buttons: [
       { text: tr('취소', 'Cancel'), role: 'cancel' },
       {

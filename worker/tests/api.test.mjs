@@ -181,6 +181,24 @@ test('카테고리·태그: 같은 이름은 409', async () => {
   assert.equal((await call('PUT', `/categories/${other.id}`, { name: '서류' })).code, 'DUPLICATE_NAME')
 })
 
+test('보관장소: 같은 집 안에서 같은 이름은 409', async () => {
+  const { user } = setup()
+  const { call } = await user()
+  const home = (await call('POST', '/homes', { name: '집1' })).data
+  const other = (await call('POST', '/homes', { name: '집2' })).data
+  const kitchen = await call('POST', `/homes/${home.id}/rooms`, { name: 'Kitchen' })
+  assert.equal(kitchen.status, 201)
+  const again = await call('POST', `/homes/${home.id}/rooms`, { name: ' kitchen ' })
+  assert.equal(again.status, 409)
+  assert.equal(again.code, 'DUPLICATE_NAME')
+  // 다른 집에는 같은 이름을 쓸 수 있다.
+  assert.equal((await call('POST', `/homes/${other.id}/rooms`, { name: 'Kitchen' })).status, 201)
+  // 이름 바꾸기: 다른 보관장소의 이름으로는 못 바꾸고, 자기 이름 그대로 저장하는 것은 된다.
+  const bedroom = (await call('POST', `/homes/${home.id}/rooms`, { name: '안방' })).data
+  assert.equal((await call('PUT', `/rooms/${bedroom.id}`, { name: 'Kitchen' })).code, 'DUPLICATE_NAME')
+  assert.equal((await call('PUT', `/rooms/${bedroom.id}`, { name: '안방', description: '메모' })).status, 200)
+})
+
 test('사진: 이미지 형식만 받고, 삭제하면 R2 에서도 지운다', async () => {
   const { user, IMAGES } = setup()
   const { call } = await user()
