@@ -1,5 +1,5 @@
 import type { App, Row } from '../types.ts'
-import { ok, readBody, invalid } from '../lib/http.ts'
+import { ApiError, ok, readBody, invalid } from '../lib/http.ts'
 import { text, integer, optionalId, pathId } from '../lib/validate.ts'
 import { ownedRoom, ownedStorage, requireOwned } from '../lib/owned.ts'
 import { MAX_STORAGE_DEPTH, storageJson } from '../lib/storagePaths.ts'
@@ -17,6 +17,18 @@ export function registerStorageRoutes(app: App) {
   const assertParentInRoom = async (db: D1Database, parentId: number, roomId: number) => {
     const parent = await db.prepare('SELECT id FROM storage_locations WHERE id=? AND room_id=?').bind(parentId, roomId).first()
     if (!parent) throw invalid('상위 수납공간이 같은 방에 있지 않습니다.', 'STORAGE_PARENT_INVALID')
+  }
+
+  /**
+   * 같은 자리(같은 보관장소의 같은 상위 수납공간 아래)에서는 이름이 겹치지 않게 한다. 영문 대소문자는 구분하지 않는다.
+   * 상위가 다르면 같은 이름을 쓸 수 있다(예: 서랍장마다 '첫째 칸').
+   * 이미 겹쳐 있는 예전 데이터가 있을 수 있어 DB 제약 대신 저장 전에 확인한다.
+   */
+  const assertNameFree = async (db: D1Database, roomId: unknown, parentId: number | null, name: string, exceptId = 0) => {
+    const taken = await db
+      .prepare('SELECT 1 FROM storage_locations WHERE room_id=? AND parent_id IS ? AND name=? COLLATE NOCASE AND id<>? LIMIT 1')
+      .bind(roomId, parentId, name, exceptId).first()
+    if (taken) throw new ApiError(409, 'DUPLICATE_NAME', '이미 같은 이름이 있습니다.')
   }
 
   /** 자기 자신이나 자손을 상위로 지정하면 경로가 끝없이 이어지므로 막는다. */
@@ -48,6 +60,7 @@ export function registerStorageRoutes(app: App) {
     const parentId = optionalId(b.parentId, '상위 수납공간')
     const sortOrder = integer(b.sortOrder, '정렬 순서', 0)
     if (parentId) await assertParentInRoom(c.env.DB, parentId, roomId)
+    await assertNameFree(c.env.DB, roomId, parentId, name)
     const row = await c.env.DB.prepare('INSERT INTO storage_locations(room_id,parent_id,name,description,sort_order) VALUES(?,?,?,?,?) RETURNING *')
       .bind(roomId, parentId, name, description, sortOrder).first<Row>()
     return c.json(ok(await storageJson(c.env.DB, row!)), 201)
@@ -70,6 +83,8 @@ export function registerStorageRoutes(app: App) {
     // 다른 사용자의 보관장소나 다른 집의 보관장소로는 옮길 수 없다.
     const target = await ownedRoom(db, targetId, userId)
     if (!target || target.home_id !== source.home_id) throw invalid('같은 집의 보관장소로만 옮길 수 있습니다.', 'ROOM_MOVE_INVALID')
+    // 옮기면 대상 보관장소의 맨 위 수납공간이 되므로, 거기에 같은 이름이 이미 있으면 옮기지 않는다.
+    await assertNameFree(db, targetId, null, String(source.name))
 
     const created = await db
       .prepare('INSERT INTO storage_locations(room_id,parent_id,name,description,sort_order) VALUES(?,NULL,?,?,0) RETURNING *')
@@ -106,6 +121,7 @@ export function registerStorageRoutes(app: App) {
       await assertParentInRoom(c.env.DB, parentId, current.room_id)
       await assertNoCycle(c.env.DB, id, parentId)
     }
+    await assertNameFree(c.env.DB, current.room_id, parentId, name, id)
     const row = await c.env.DB.prepare('UPDATE storage_locations SET name=?,parent_id=?,description=coalesce(?,description),updated_at=CURRENT_TIMESTAMP WHERE id=? RETURNING *')
       .bind(name, parentId, description, id).first<Row>()
     return c.json(ok(await storageJson(c.env.DB, row!)))
