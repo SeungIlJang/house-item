@@ -67,6 +67,14 @@ async function load() {
   }
 }
 
+// 같은 자리(같은 상위 수납공간 아래)에 같은 이름이 이미 있으면 알려 주고 true 를 돌려준다(서버도 같은 검사를 한다).
+function nameTaken(name: string, parentId: number | null, exceptId?: number): boolean {
+  const key = name.trim().toLowerCase()
+  const taken = nodes.value.some((n) => n.id !== exceptId && n.parentId === parentId && n.name.trim().toLowerCase() === key)
+  if (taken) toast.error(tr('같은 자리에 이미 같은 이름의 수납공간이 있어요.', 'A storage spot with that name already exists here.'))
+  return taken
+}
+
 async function promptCreate(parentId: number | null, headerText: string) {
   const alert = await alertController.create({
     header: headerText,
@@ -77,6 +85,7 @@ async function promptCreate(parentId: number | null, headerText: string) {
         text: tr('등록', 'Add'),
         handler: async (data) => {
           if (!data.name?.trim()) return
+          if (nameTaken(data.name, parentId)) return false // 창을 닫지 않고 이름을 고치게 한다
           try {
             await storageApi.create(roomId, data.name.trim(), parentId)
             await load()
@@ -100,6 +109,7 @@ async function promptEdit(node: FlatNode) {
         text: tr('저장', 'Save'),
         handler: async (data) => {
           if (!data.name?.trim()) return
+          if (nameTaken(data.name, node.parentId, node.id)) return false
           try {
             // 이름만 변경하고 상위 위치(parentId)는 그대로 유지
             await storageApi.update(node.id, data.name.trim(), node.parentId)

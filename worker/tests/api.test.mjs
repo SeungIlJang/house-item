@@ -199,6 +199,31 @@ test('보관장소: 같은 집 안에서 같은 이름은 409', async () => {
   assert.equal((await call('PUT', `/rooms/${bedroom.id}`, { name: '안방', description: '메모' })).status, 200)
 })
 
+test('수납공간: 같은 자리에서 같은 이름은 409, 상위가 다르면 허용', async () => {
+  const { user } = setup()
+  const { call } = await user()
+  const home = (await call('POST', '/homes', { name: '집' })).data
+  const room = (await call('POST', `/homes/${home.id}/rooms`, { name: '안방' })).data
+  const other = (await call('POST', `/homes/${home.id}/rooms`, { name: '서랍장' })).data
+  const spots = `/rooms/${room.id}/storage-locations`
+  const chest = (await call('POST', spots, { name: '서랍장' })).data
+  const closet = (await call('POST', spots, { name: 'Closet' })).data
+  const again = await call('POST', spots, { name: ' closet ' })
+  assert.equal(again.status, 409)
+  assert.equal(again.code, 'DUPLICATE_NAME')
+  // 상위가 다르면 같은 이름을 쓸 수 있고, 같은 상위 아래에서는 못 쓴다.
+  assert.equal((await call('POST', spots, { name: '첫째 칸', parentId: chest.id })).status, 201)
+  assert.equal((await call('POST', spots, { name: '첫째 칸', parentId: closet.id })).status, 201)
+  assert.equal((await call('POST', spots, { name: '첫째 칸', parentId: chest.id })).code, 'DUPLICATE_NAME')
+  // 이름 바꾸기: 옆 수납공간의 이름으로는 못 바꾸고, 자기 이름 그대로 저장하는 것은 된다.
+  assert.equal((await call('PUT', `/storage-locations/${closet.id}`, { name: '서랍장' })).code, 'DUPLICATE_NAME')
+  assert.equal((await call('PUT', `/storage-locations/${closet.id}`, { name: 'Closet' })).status, 200)
+  // 보관장소를 옮겨 넣을 때도 맨 위에 같은 이름이 있으면 막는다.
+  const moved = await call('POST', `/rooms/${other.id}/move-into`, { targetRoomId: room.id })
+  assert.equal(moved.code, 'DUPLICATE_NAME')
+  assert.equal((await call('GET', `/rooms/${other.id}`)).status, 200)
+})
+
 test('사진: 이미지 형식만 받고, 삭제하면 R2 에서도 지운다', async () => {
   const { user, IMAGES } = setup()
   const { call } = await user()
