@@ -170,6 +170,7 @@ DELETE /items/{id}/images/{imageId}
 하단 배너 광고(Google AdMob, `@capacitor-community/admob`)가 로그인 후 화면에 표시됩니다.
 등록·수정·약관 화면과 웹 버전에는 나오지 않습니다.
 신규 사용자(가입 3일 미만이면서 등록한 물건 10개 미만)에게도 보여 주지 않습니다(`src/utils/adGrace.ts`). 코드는 `home-items-app/src/services/ads.ts` 한 곳에 있습니다.
+테스트 광고를 쓰는 동안(실제 광고 단위 ID 를 넣지 않은 빌드)에는 배너를 바로 확인할 수 있도록 이 유예를 적용하지 않습니다.
 
 빌드 전에 두 가지 ID 가 필요합니다(AdMob 콘솔에서 발급).
 
