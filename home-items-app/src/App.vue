@@ -20,7 +20,7 @@ const route = useRoute()
 let lastBackPress = 0
 
 // 하단 배너 광고(안드로이드 앱 전용): 로그인한 뒤, 등록·수정·약관 화면이 아닐 때만 보인다.
-// 신규 사용자(가입 3일 미만이면서 물건 10개 미만)에게는 보여 주지 않는다.
+// 신규 사용자(가입 3일 미만이면서 물건 10개 미만)에게는 보여 주지 않는다. 단, 테스트 광고를 쓰는 동안에는 유예 없이 보여 준다.
 watch(
   () => [route.path, auth.isAuthenticated, auth.user?.createdAt, itemCount.value] as const,
   ([path, loggedIn, createdAt, itemCount]) =>

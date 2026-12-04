@@ -22,6 +22,9 @@ const TEST_BANNER_ID = 'ca-app-pub-3940256099942544/6300978111'
 const REAL_BANNER_ID: string = import.meta.env.VITE_ADMOB_BANNER_ID ?? ''
 const USE_TEST_AD = !import.meta.env.PROD || !REAL_BANNER_ID
 
+/** 테스트 광고를 쓰는 빌드인지. 실제 광고 ID(VITE_ADMOB_BANNER_ID)를 넣어 빌드하기 전까지는 항상 true 다. */
+export const usingTestAds = USE_TEST_AD
+
 // 배너와 하단 탭 메뉴 사이 간격. 탭을 누르려다 광고를 잘못 누르는 일을 줄인다(AdMob 정책).
 const GAP_PX = 6
 
@@ -32,9 +35,10 @@ export const adsSupported = () => Capacitor.getPlatform() === 'android'
 
 /**
  * 광고를 보여 줄지. inGrace 는 신규 사용자 유예 중인지(utils/adGrace.ts)로, 유예 중이면 어느 화면에서도 보여 주지 않는다.
+ * 테스트 광고를 쓰는 동안(testAds)에는 배너가 잘 나오는지 바로 확인할 수 있게 유예를 적용하지 않는다.
  */
-export const shouldShowAds = (path: string, loggedIn: boolean, inGrace: boolean) =>
-  loggedIn && !inGrace && !HIDDEN_PATHS.some((p) => p.test(path))
+export const shouldShowAds = (path: string, loggedIn: boolean, inGrace: boolean, testAds = usingTestAds) =>
+  loggedIn && (testAds || !inGrace) && !HIDDEN_PATHS.some((p) => p.test(path))
 
 let ready: Promise<boolean> | null = null
 let created = false
