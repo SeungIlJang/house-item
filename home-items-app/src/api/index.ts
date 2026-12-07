@@ -152,6 +152,10 @@ export const visionApi = {
       await client.post('/vision/label', form, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 30000 }),
     )
   },
+  /** 보상형 광고를 끝까지 본 뒤 부른다. 오늘 읽을 수 있는 횟수가 늘어난다. */
+  async grantReward(): Promise<{ added: number; bonus: number }> {
+    return unwrap<{ added: number; bonus: number }>(await client.post('/vision/label/reward'))
+  },
 }
 
 export interface ItemSearchParams {

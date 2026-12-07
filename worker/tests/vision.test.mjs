@@ -87,8 +87,22 @@ test('사진 읽기: 사용자별 · 전체 하루 한도를 넘으면 429', asy
   DB.raw.prepare('UPDATE ai_usage SET count = ? WHERE user_id = ?').run(LIMITS.labelReadsPerUserPerDay, a.id)
   const blocked = await a.call('POST', '/vision/label', undefined, { form: photo() })
   assert.equal(blocked.status, 429)
-  assert.equal(blocked.code, 'AI_RATE_LIMIT')
+  assert.equal(blocked.code, 'AI_RATE_LIMIT_REWARD') // 광고를 보면 더 읽을 수 있다
   assert.equal((await b.call('POST', '/vision/label', undefined, { form: photo() })).status, 200)
+
+  // 광고 보상: 한 번에 labelReadsPerReward 회씩, 하루 labelRewardsPerDay 번까지 늘어난다
+  const reward = await a.call('POST', '/vision/label/reward')
+  assert.equal(reward.status, 200)
+  assert.deepEqual(reward.data, { added: LIMITS.labelReadsPerReward, bonus: LIMITS.labelReadsPerReward })
+  assert.equal((await a.call('POST', '/vision/label', undefined, { form: photo() })).status, 200)
+  for (let i = 1; i < LIMITS.labelRewardsPerDay; i++) assert.equal((await a.call('POST', '/vision/label/reward')).status, 200)
+  assert.equal((await a.call('POST', '/vision/label/reward')).code, 'AI_RATE_LIMIT')
+  const max = LIMITS.labelReadsPerUserPerDay + LIMITS.labelReadsPerReward * LIMITS.labelRewardsPerDay
+  DB.raw.prepare('UPDATE ai_usage SET count = ? WHERE user_id = ?').run(max, a.id)
+  assert.equal((await a.call('POST', '/vision/label', undefined, { form: photo() })).code, 'AI_RATE_LIMIT') // 더 늘릴 수 없다
+  // 아직 읽은 적이 없는 사용자도 보상을 받을 수 있다
+  const c = await user('다')
+  assert.equal((await c.call('POST', '/vision/label/reward')).data.bonus, LIMITS.labelReadsPerReward)
 
   // 전체 한도를 채우면 모두 막힌다. 막힌 요청은 AI 를 부르지 않는다.
   DB.raw.prepare('UPDATE ai_usage SET count = ? WHERE user_id = ?').run(LIMITS.labelReadsPerDay, a.id)
