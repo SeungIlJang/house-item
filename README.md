@@ -162,15 +162,19 @@ DELETE /items/{id}/images/{imageId}
   이런 변경을 넣을 때는 `home-items-app/ota.config.json` 의 `minNativeBuild` 를 새 앱의 versionCode 로 올려,
   옛 앱이 맞지 않는 묶음을 받지 않게 합니다.
 - **출시용 광고 ID**: OTA 묶음도 출시용 빌드입니다. `home-items-app/.env.production` 에
-  `VITE_ADMOB_BANNER_ID=...` 를 넣어 두지 않으면 묶음을 받은 앱에 테스트 광고가 나옵니다(배포 시 경고가 뜹니다).
+  `VITE_ADMOB_REWARDED_ID=...` 를 넣어 두지 않으면 묶음을 받은 앱에 테스트 광고가 나옵니다(배포 시 경고가 뜹니다).
 - 관련 파일: `src/services/ota.ts`, `scripts/build-ota.mjs`, `capacitor.config.ts`(CapacitorUpdater), `public/_headers`.
 
 ## 광고 (안드로이드 앱)
 
-하단 배너 광고(Google AdMob, `@capacitor-community/admob`)가 로그인 후 화면에 표시됩니다.
-등록·수정·약관 화면과 웹 버전에는 나오지 않습니다.
-신규 사용자(가입 3일 미만이면서 등록한 물건 10개 미만)에게도 보여 주지 않습니다(`src/utils/adGrace.ts`). 코드는 `home-items-app/src/services/ads.ts` 한 곳에 있습니다.
-테스트 광고를 쓰는 동안(실제 광고 단위 ID 를 넣지 않은 빌드)에는 배너를 바로 확인할 수 있도록 이 유예를 적용하지 않습니다.
+화면에 늘 떠 있는 광고(배너)는 없습니다. 사용자가 원할 때만 보는 **보상형 광고**(Google AdMob, `@capacitor-community/admob`) 하나만 씁니다.
+
+- 사진에서 이름·유통기한을 읽는 기능은 하루 10회까지 무료입니다.
+- 무료 횟수를 다 쓰면 물건 등록 화면에 [광고 보고 5번 더 읽기] 버튼이 나옵니다. 광고를 끝까지 보면 그날 5회가 늘어납니다.
+- 광고로는 하루 4번(20회)까지 늘릴 수 있어, 하루 최대 30회입니다. 모든 사용자를 합친 하루 한도(150회)는 광고로 늘어나지 않습니다.
+- 수치는 `worker/src/lib/limits.ts` 에 있고, 버튼 문구의 5는 `home-items-app/src/config/limits.ts` 와 맞춥니다.
+- 웹 버전에는 광고가 없어 버튼도 나오지 않습니다. 광고 코드는 `home-items-app/src/services/ads.ts` 한 곳에 있습니다.
+- 서버는 광고를 실제로 봤는지 확인하지 않습니다. 광고 없이 불러도 하루 최대 30회까지만 쓸 수 있습니다.
 
 빌드 전에 두 가지 ID 가 필요합니다(AdMob 콘솔에서 발급).
 
@@ -181,9 +185,9 @@ DELETE /items/{id}/images/{imageId}
        android:name="com.google.android.gms.ads.APPLICATION_ID"
        android:value="ca-app-pub-xxxxxxxxxxxxxxxx~yyyyyyyyyy" />
    ```
-2. **배너 광고 단위 ID** (`ca-app-pub-숫자/숫자`): 출시용 빌드에 환경 변수로 넣습니다.
+2. **보상형 광고 단위 ID** (`ca-app-pub-숫자/숫자`): 출시용 빌드에 환경 변수로 넣습니다.
    ```bash
-   VITE_ADMOB_BANNER_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz npm run build && npx cap sync android
+   VITE_ADMOB_REWARDED_ID=ca-app-pub-xxxxxxxxxxxxxxxx/zzzzzzzzzz npm run build && npx cap sync android
    ```
    지정하지 않으면 구글 테스트 광고가 나옵니다. 개발·테스트 중에는 지정하지 마세요
    (내 앱의 실제 광고를 직접 누르면 AdMob 정책 위반입니다).
@@ -243,7 +247,7 @@ android {
 3. 꼭 지킬 것
 - versionCode 를 7 로 올린다. (6 이하 설치본은 OTA 업데이트를 받지 못해 새 설치본이 필요함)
 - 광고는 테스트 광고만 나오게 한다.
-  · VITE_ADMOB_BANNER_ID 를 넣지 않는다. (.env.production 에도, 빌드 명령에도 넣지 않음)
+  · VITE_ADMOB_REWARDED_ID 를 넣지 않는다. (.env.production 에도, 빌드 명령에도 넣지 않음)
   · AndroidManifest.xml 의 <application> 안에 AdMob 앱 ID 를 테스트용 값으로 넣는다.
     없으면 앱이 켜지자마자 종료된다.
     <meta-data
@@ -263,15 +267,16 @@ android {
 - 내부 테스트 트랙에만 올린다. 테스트 광고 ID 가 들어간 빌드라 비공개·공개 출시 트랙에는 올리지 않는다.
 
 5. 빌드 후 확인
-- 설치 후 로그인하면 하단에 "Test Ad" 표시가 있는 배너가 나온다.
-  (등록·수정 화면, 로그인 화면, 약관 화면에서는 나오지 않는 것이 정상)
+- 화면 아래에 배너 광고가 없어야 한다. (배너는 없앴다)
+- 물건 등록에서 하루 무료 사진 읽기 10회를 다 쓰면 [광고 보고 5번 더 읽기] 버튼이 나온다.
+  누르면 "Test Ad" 표시가 있는 광고가 나오고, 끝까지 보면 사진을 다시 읽는다.
 - 기기 언어가 한국어면 한국어, 그 밖의 언어면 영어 화면이 나온다.
 - 앱을 다시 켰을 때 "업데이트 중" 화면이 뜨고 최신 화면으로 바뀌면 OTA 가 동작하는 것이다.
 - App Bundle 탐색기의 "현지화" 항목에 ko, en 만 나온다.
 
 6. 프로덕션에 올릴 때 바꿀 것 (이번 빌드에는 해당 없음)
 - AndroidManifest.xml 의 AdMob 앱 ID 를 실제 값으로 교체
-- .env.production 에 VITE_ADMOB_BANNER_ID=실제 배너 광고 단위 ID 를 넣고 다시 빌드
+- .env.production 에 VITE_ADMOB_REWARDED_ID=실제 보상형 광고 단위 ID 를 넣고 다시 빌드
 - versionCode 를 다시 올림
 ```
 

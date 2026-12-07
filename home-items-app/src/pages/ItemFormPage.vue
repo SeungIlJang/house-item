@@ -29,14 +29,15 @@ import {
 import { trashOutline, chevronDownOutline, cameraOutline, imagesOutline } from 'ionicons/icons'
 import { Capacitor } from '@capacitor/core'
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera'
-import { homeApi, roomApi, storageApi, categoryApi, tagApi, itemApi, imageUrl } from '@/api'
+import { homeApi, roomApi, storageApi, categoryApi, tagApi, itemApi, visionApi, imageUrl, type LabelRead } from '@/api'
 import { compressImage } from '@/services/imageCompress'
 import { formatKoreanDate, localToday, readLabel } from '@/services/labelReader'
 import { syncExpiryReminders } from '@/services/expiryReminder'
 import { refreshItemCount } from '@/services/itemCount'
 import { takePickedRoom } from '@/services/placePicker'
 import { getLastPlace, saveLastPlace } from '@/services/lastPlace'
-import { MAX_PHOTOS_PER_ITEM } from '@/config/limits'
+import { LABEL_READS_PER_REWARD, MAX_PHOTOS_PER_ITEM } from '@/config/limits'
+import { adsSupported, showRewardedAd } from '@/services/ads'
 import { toLocalDateString } from '@/utils/expiry'
 import { extractErrorMessage } from '@/api/client'
 import { useToast } from '@/composables/useToast'
@@ -351,8 +352,11 @@ function queueLabelRead(photo: PendingPhoto): Promise<void> {
     labelReading.value = true
     try {
       const file = await pendingPhotoFile(photo).catch(() => null)
-      const read = file ? await readLabel(file) : null
-      if (read && round === labelRound) applyLabel(read)
+      const result = file ? await readLabel(file) : null
+      if (!result || round !== labelRound) return
+      if (result.read) applyLabel(result.read)
+      // 오늘 무료 횟수를 다 썼으면(광고가 나오는 안드로이드 앱에서만) 광고 보고 더 읽기를 권한다.
+      labelRewardable.value = result.rewardable && adsSupported()
     } finally {
       labelReading.value = false
     }
@@ -360,7 +364,7 @@ function queueLabelRead(photo: PendingPhoto): Promise<void> {
   return labelQueue
 }
 
-function applyLabel(read: NonNullable<Awaited<ReturnType<typeof readLabel>>>) {
+function applyLabel(read: LabelRead) {
   if (read.expirationDate && !form.value.expirationDate) {
     form.value.expirationDate = read.expirationDate
     labelFilled.expirationDate = read.expirationDate
@@ -387,6 +391,33 @@ function clearLabelNotes() {
   labelRound++
   labelNotes.value = []
   labelFilled = {}
+  labelRewardable.value = false
+}
+
+// ── 광고 보고 더 읽기 ──
+// 오늘 무료 사진 읽기 횟수를 다 썼을 때만 보이는 버튼. 광고를 끝까지 보면 횟수가 늘고, 올려 둔 첫 사진을 바로 읽는다.
+const labelRewardable = ref(false)
+const rewardLoading = ref(false)
+
+async function watchAdForReads() {
+  if (rewardLoading.value) return
+  rewardLoading.value = true
+  try {
+    if (!(await showRewardedAd())) {
+      toast.error(tr('광고를 끝까지 보지 못했어요. 다시 시도해 주세요.', 'The ad was not finished. Please try again.'))
+      return
+    }
+    await visionApi.grantReward()
+    labelRewardable.value = false
+    toast.success(
+      tr(`오늘 사진을 ${LABEL_READS_PER_REWARD}번 더 읽을 수 있어요.`, `You can read ${LABEL_READS_PER_REWARD} more photos today.`),
+    )
+    if (pendingPhotos.value[0] && images.value.length === 0) void queueLabelRead(pendingPhotos.value[0])
+  } catch (e) {
+    toast.error(extractErrorMessage(e))
+  } finally {
+    rewardLoading.value = false
+  }
 }
 
 /** 읽은 사진을 지웠을 때: 그 사진에서 채운 값과 안내를 지운다. 사용자가 고친 값은 그대로 둔다. */
@@ -783,6 +814,13 @@ onIonViewWillEnter(load)
           <p v-else-if="labelNotes.length" class="label-note">
             {{ tr('사진에서 읽어 채웠어요:', 'Filled in from the photo:') }} {{ labelNotes.join(' · ') }}. {{ tr('맞는지 확인해 주세요.', 'Please check that it is correct.') }}
           </p>
+          <div v-else-if="labelRewardable" class="label-note label-reward">
+            <span>{{ tr('오늘 무료 사진 읽기를 모두 썼어요. 직접 입력하거나 광고를 보고 더 읽을 수 있어요.', 'You have used all free photo reads for today. Enter the details yourself, or watch an ad to read more.') }}</span>
+            <ion-button size="small" fill="outline" :disabled="rewardLoading" @click="watchAdForReads">
+              <ion-spinner v-if="rewardLoading" name="dots" />
+              <template v-else>{{ tr(`광고 보고 ${LABEL_READS_PER_REWARD}번 더 읽기`, `Watch an ad for ${LABEL_READS_PER_REWARD} more`) }}</template>
+            </ion-button>
+          </div>
 
           <div class="photo-actions">
             <ion-button fill="solid" size="default" :disabled="photosFull" @click="takePhoto">
@@ -952,6 +990,10 @@ onIonViewWillEnter(load)
   color: var(--ion-color-dark);
   font-size: 13px;
   line-height: 1.4;
+}
+.label-reward {
+  flex-direction: column;
+  align-items: flex-start;
 }
 .label-note ion-spinner {
   width: 20px;

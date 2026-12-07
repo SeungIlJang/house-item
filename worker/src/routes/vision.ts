@@ -39,7 +39,25 @@ const cleanText = (value: unknown, max: number): string | null => {
   return text && !/^(null|none|unknown|n\/a)$/i.test(text) ? text.slice(0, max) : null
 }
 
+/** 하루에 광고로 늘릴 수 있는 읽기 횟수의 합 */
+const MAX_BONUS = LIMITS.labelReadsPerReward * LIMITS.labelRewardsPerDay
+
 export function registerVisionRoutes(app: App) {
+  /**
+   * 보상형 광고를 끝까지 본 뒤 앱이 부른다. 오늘 읽을 수 있는 횟수를 labelReadsPerReward 만큼 늘린다.
+   * 광고를 실제로 봤는지는 확인하지 않는다. 대신 하루에 늘릴 수 있는 횟수(MAX_BONUS)를 넘지 못하므로,
+   * 광고 없이 불러도 하루 최대 횟수(무료 + MAX_BONUS)까지만 쓸 수 있다.
+   */
+  app.post('/api/v1/vision/label/reward', async (c) => {
+    const row = await c.env.DB
+      .prepare(`INSERT INTO ai_usage(user_id, day, count, bonus) VALUES(?, date('now'), 0, ?)
+        ON CONFLICT(user_id, day) DO UPDATE SET bonus = bonus + excluded.bonus WHERE bonus < ?
+        RETURNING bonus`)
+      .bind(c.get('userId'), LIMITS.labelReadsPerReward, MAX_BONUS).first<Row>()
+    if (!row) throw new ApiError(429, 'AI_RATE_LIMIT', '오늘 사진 읽기 횟수를 모두 썼습니다. 날짜와 이름을 직접 입력해 주세요.')
+    return c.json(ok({ added: LIMITS.labelReadsPerReward, bonus: Number(row.bonus) }))
+  })
+
   /**
    * 물건 사진에서 이름과 유통기한을 읽는다. 저장하지 않고 읽은 값만 돌려주며, 앱이 등록 화면의 빈 칸에 채운다.
    * form: file(사진), today(사용자의 오늘 날짜 'YYYY-MM-DD')
@@ -58,9 +76,16 @@ export function registerVisionRoutes(app: App) {
     // 하루 사용량(lib/limits.ts). 무료 한도를 넘지 않게 사용자별 · 전체 횟수를 함께 본다.
     const userId = c.get('userId')
     const used = await c.env.DB
-      .prepare("SELECT coalesce(sum(count), 0) AS total, coalesce(sum(CASE WHEN user_id = ? THEN count END), 0) AS mine FROM ai_usage WHERE day = date('now')")
-      .bind(userId).first<Row>()
-    if (Number(used?.mine) >= LIMITS.labelReadsPerUserPerDay || Number(used?.total) >= LIMITS.labelReadsPerDay) {
+      .prepare(`SELECT coalesce(sum(count), 0) AS total,
+        coalesce(sum(CASE WHEN user_id = ? THEN count END), 0) AS mine,
+        coalesce(sum(CASE WHEN user_id = ? THEN bonus END), 0) AS bonus
+        FROM ai_usage WHERE day = date('now')`)
+      .bind(userId, userId).first<Row>()
+    const bonus = Number(used?.bonus)
+    const allFull = Number(used?.total) >= LIMITS.labelReadsPerDay
+    if (allFull || Number(used?.mine) >= LIMITS.labelReadsPerUserPerDay + bonus) {
+      // 광고를 보면 더 읽을 수 있는 경우(전체 한도가 남아 있고, 오늘 광고 횟수도 남았다)는 따로 알려 앱이 버튼을 보여 주게 한다.
+      if (!allFull && bonus < MAX_BONUS) throw new ApiError(429, 'AI_RATE_LIMIT_REWARD', '오늘 무료 사진 읽기 횟수를 모두 썼습니다.')
       throw new ApiError(429, 'AI_RATE_LIMIT', '오늘 사진 읽기 횟수를 모두 썼습니다. 날짜와 이름을 직접 입력해 주세요.')
     }
     // 읽기에 실패해도 횟수는 센다(실패를 반복시켜 한도를 넘기는 것을 막는다). 지난 기록은 함께 지운다.

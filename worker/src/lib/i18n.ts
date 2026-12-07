@@ -70,6 +70,7 @@ const MESSAGES: Record<string, string> = {
   '읽을 사진은 2MB 이하여야 합니다.': 'Photos to read must be 2 MB or smaller.',
   '사진 읽기를 지금 사용할 수 없습니다.': 'Reading from photos is unavailable right now.',
   '오늘 사진 읽기 횟수를 모두 썼습니다. 날짜와 이름을 직접 입력해 주세요.': 'You have used all photo reads for today. Please enter the name and date yourself.',
+  '오늘 무료 사진 읽기 횟수를 모두 썼습니다.': 'You have used all free photo reads for today.',
   '사진을 읽지 못했습니다.': 'Could not read the photo.',
 }
 

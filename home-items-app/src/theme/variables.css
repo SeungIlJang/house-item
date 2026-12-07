@@ -71,14 +71,8 @@ ion-alert.alert-pre-line .alert-wrapper .alert-message {
   white-space: pre-line;
 }
 
-/* 하단 배너 광고가 뜨면 앱 전체(ion-app)를 배너 높이만큼 위로 올린다(services/ads.ts).
-   그때 드러나는 앱과 배너 사이 틈이 검게 보이지 않도록 바탕을 앱 배경색으로 칠한다.
-   (바탕색이 없으면 WebView 의 검은 바탕이 비쳐, 화면 내용이 검은 띠와 광고에 겹쳐 잘린 것처럼 보인다) */
+/* 앱 화면 바깥(WebView 바탕)이 검게 비치지 않도록 바탕을 앱 배경색으로 칠한다. */
 html,
 body {
   background: var(--ion-background-color, #fff);
-}
-/* 광고가 떠 있는 동안: 앱이 이미 내비게이션 바 위로 올라가 있으므로, 하단 탭 등이 내비게이션 바 여백을 한 번 더 넣지 않게 한다. */
-ion-app.has-banner {
-  --ion-safe-area-bottom: 0px;
 }

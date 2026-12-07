@@ -21,8 +21,8 @@ const version = `${pkg.version}-${stamp}`
 
 // 출시용 광고 ID 가 없으면 이 묶음을 받은 앱에 테스트 광고가 나온다.
 const envFile = join(root, '.env.production')
-const hasAdId = Boolean(process.env.VITE_ADMOB_BANNER_ID) || (existsSync(envFile) && /^VITE_ADMOB_BANNER_ID=\S+/m.test(readFileSync(envFile, 'utf8')))
-if (!hasAdId) console.warn('⚠️  VITE_ADMOB_BANNER_ID 가 없습니다. 이 묶음을 받은 앱에는 구글 테스트 광고가 나옵니다 (.env.production 에 넣으세요).')
+const hasAdId = Boolean(process.env.VITE_ADMOB_REWARDED_ID) || (existsSync(envFile) && /^VITE_ADMOB_REWARDED_ID=\S+/m.test(readFileSync(envFile, 'utf8')))
+if (!hasAdId) console.warn('⚠️  VITE_ADMOB_REWARDED_ID 가 없습니다. 이 묶음을 받은 앱에는 구글 테스트 광고가 나옵니다 (.env.production 에 넣으세요).')
 
 console.log(`▶ 빌드 ${version}`)
 execSync('npm run build', { cwd: root, stdio: 'inherit', env: { ...process.env, APP_BUILD_ID: version, APP_BUILT_AT: String(builtAt) } })

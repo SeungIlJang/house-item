@@ -60,7 +60,7 @@ export function englishDocuments(operator: Operator): Record<'terms' | 'privacy'
           heading: '5. Third parties and advertising',
           paragraphs: [
             'We do not provide the information you register to third parties, except when required by law.',
-            'The Android app shows banner ads from Google AdMob (the web version has no ads). To serve and measure ads, Google may directly collect and use the device advertising ID, IP address, device and app information, and ad view and click information, and this information is processed on Google servers abroad (such as in the United States). The Service does not pass the items, photos or names you register to advertising companies.',
+            'The Android app shows an ad from Google AdMob when you choose to watch an ad to read more photos (the web version has no ads). To serve and measure ads, Google may directly collect and use the device advertising ID, IP address, device and app information, and ad view and click information, and this information is processed on Google servers abroad (such as in the United States). The Service does not pass the items, photos or names you register to advertising companies.',
             'If you do not want personalized ads, you can delete or reset the advertising ID in your device under Settings → Google → Ads. How Google uses information: https://policies.google.com/technologies/partner-sites',
           ],
         },

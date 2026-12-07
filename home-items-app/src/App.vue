@@ -7,9 +7,7 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { consumeCallbackUrl, isAuthCallbackUrl, readCallbackUrl } from '@/services/socialAuth'
-import { adsSupported, setBannerVisible, shouldShowAds } from '@/services/ads'
-import { itemCount, refreshItemCount, reportItemCount } from '@/services/itemCount'
-import { inAdGracePeriod } from '@/utils/adGrace'
+import { refreshItemCount, reportItemCount } from '@/services/itemCount'
 import { otaState } from '@/services/ota'
 import { tr } from '@/i18n'
 
@@ -19,17 +17,7 @@ const auth = useAuthStore()
 const route = useRoute()
 let lastBackPress = 0
 
-// 하단 배너 광고(안드로이드 앱 전용): 로그인한 뒤, 등록·수정·약관 화면이 아닐 때만 보인다.
-// 신규 사용자(가입 3일 미만이면서 물건 10개 미만)에게는 보여 주지 않는다. 단, 테스트 광고를 쓰는 동안에는 유예 없이 보여 준다.
-watch(
-  () => [route.path, auth.isAuthenticated, auth.user?.createdAt, itemCount.value] as const,
-  ([path, loggedIn, createdAt, itemCount]) =>
-    void setBannerVisible(shouldShowAds(path, loggedIn, inAdGracePeriod(createdAt, itemCount))),
-  { immediate: true },
-)
-
-// 로그인 직후 물건 수를 불러온다(하단 탭의 숫자 표시와 광고 유예 판정에 쓴다).
-// 광고가 나오는 안드로이드 앱에서는 유예 판정에 필요한 가입일도 함께 불러온다. 실패하면 유예 상태(광고 숨김)로 남는다.
+// 로그인 직후 물건 수를 불러온다(하단 탭의 숫자 표시에 쓴다).
 watch(
   () => auth.isAuthenticated,
   (loggedIn) => {
@@ -39,7 +27,6 @@ watch(
     }
     // 홈 화면은 목록을 불러오면서 물건 수도 함께 알려 주므로(DashboardPage), 거기서 시작할 때는 따로 묻지 않는다.
     if (route.path !== '/tabs/home') void refreshItemCount()
-    if (adsSupported() && !auth.user) void auth.fetchMe().catch(() => {})
   },
   { immediate: true },
 )
