@@ -226,33 +226,33 @@ android {
 
 ## AAB 빌드 전달 문구
 
-`android/` 폴더가 있는 PC 에서 AAB 를 만들 때 그대로 전달하는 문구입니다. 지금은 **테스트 광고 빌드**(내부 테스트용) 기준입니다.
+`android/` 폴더가 있는 PC 에서 AAB 를 만들 때 그대로 전달하는 문구입니다. 지금은 **프로덕션 · 실제 광고 빌드** 기준입니다.
 버전 코드나 광고 설정이 바뀌면 이 문구도 함께 고칩니다.
 
 ```text
-[집안의모든것 AAB 빌드 요청 — 버전 코드 7, 테스트 광고 빌드]
+[집안의모든것 AAB 빌드 요청 — 버전 코드 10, 프로덕션 · 실제 광고 빌드]
+
+0. 배경
+- Play 프로덕션의 현재 버전은 버전 코드 9 (1.0.5) 이고, 테스트 광고가 나가고 있다.
+- 이번 빌드(버전 코드 10)부터 실제 광고가 나간다.
 
 1. 소스
 - 저장소: https://github.com/SeungIlJang/house-item (main 최신)
 - 작업 폴더: home-items-app
 - Node 22 사용
 
-2. 빌드 순서
-- git pull
-- npm install
-- npm run build
-- npx cap sync android
-- Android Studio(또는 gradlew bundleRelease)로 서명된 AAB 생성
-
-3. 꼭 지킬 것
-- versionCode 를 7 로 올린다. (6 이하 설치본은 OTA 업데이트를 받지 못해 새 설치본이 필요함)
-- 광고는 테스트 광고만 나오게 한다.
-  · VITE_ADMOB_REWARDED_ID 를 넣지 않는다. (.env.production 에도, 빌드 명령에도 넣지 않음)
-  · AndroidManifest.xml 의 <application> 안에 AdMob 앱 ID 를 테스트용 값으로 넣는다.
-    없으면 앱이 켜지자마자 종료된다.
+2. 빌드 전에 맞출 것 (android/ 와 .env.production 은 git 에 없어 PC 마다 직접 맞춘다)
+- home-items-app/.env.production 파일을 만든다. 이 파일이 없으면 테스트 광고가 들어간다.
+    VITE_ADMOB_REWARDED_ID=ca-app-pub-9017259597860535/7215534513
+- android/app/src/main/AndroidManifest.xml 의 <application> 안 AdMob 앱 ID 를 실제 값으로 바꾼다.
+  지금 값(테스트용 ca-app-pub-3940256099942544~3347511713 일 가능성이 높다)을 먼저 확인한다.
+  이 값이 없으면 앱이 켜지자마자 종료된다.
     <meta-data
         android:name="com.google.android.gms.ads.APPLICATION_ID"
-        android:value="ca-app-pub-3940256099942544~3347511713" />
+        android:value="ca-app-pub-9017259597860535~7794119019" />
+- android/app/build.gradle 의 versionCode 를 10 으로 올린다.
+- home-items-app/ota.config.json 의 minNativeBuild 가 10 인지 확인한다. (저장소에 이미 10 으로 올라가 있다)
+  광고 앱 ID 는 OTA 로 바꿀 수 없다. 10 미만이면 예전 설치본(테스트 앱 ID)이 실제 광고 단위가 든 묶음을 받게 된다.
 - 언어 리소스는 한국어·영어만 넣는다. android/app/build.gradle 의 android { } 안에:
     androidResources {
         localeFilters += ["ko", "en"]
@@ -261,23 +261,28 @@ android {
    defaultConfig { resourceConfigurations += ["ko", "en"] } 사용)
 - 딥링크 설정과 서명 키는 기존 android 폴더의 것을 그대로 쓴다.
   android 폴더를 새로 만들었다면 docs/안드로이드실행.md 대로 다시 설정한다.
-- 키스토어, .env.production, client_secret_*.json 은 저장소에 올리지 않는다.
 
-4. 올릴 곳
-- 내부 테스트 트랙에만 올린다. 테스트 광고 ID 가 들어간 빌드라 비공개·공개 출시 트랙에는 올리지 않는다.
+3. 빌드와 배포 (순서를 지킨다)
+- git pull
+- npm install
+- npm run build
+- npx cap sync android
+- Android Studio(또는 gradlew bundleRelease)로 서명된 AAB 생성
+- Play Console 프로덕션에 버전 코드 10 을 올리고 심사를 제출한다.
+- 승인되어 출시된 뒤에 npm run deploy:web 을 실행한다. 출시 전에는 실행하지 않는다.
+  (minNativeBuild 10 이 올라간 뒤로는, 버전 코드 9 이하 설치본은 OTA 업데이트를 받지 못한다)
 
-5. 빌드 후 확인
-- 화면 아래에 배너 광고가 없어야 한다. (배너는 없앴다)
+4. 빌드 후 확인
+- npm run build:ota (또는 deploy:web) 실행 때 "VITE_ADMOB_REWARDED_ID 가 없습니다" 경고가 뜨지 않아야 한다.
 - 물건 등록에서 하루 무료 사진 읽기 10회를 다 쓰면 [광고 보고 5번 더 읽기] 버튼이 나온다.
-  누르면 "Test Ad" 표시가 있는 광고가 나오고, 끝까지 보면 사진을 다시 읽는다.
+- 그 광고에 "Test Ad" 표시가 없어야 한다. 있으면 .env.production 이 적용되지 않은 것이다.
+- 광고를 직접 누르지 않는다. 테스터에게도 같은 안내를 한다. (무효 클릭은 AdMob 계정 정지 사유다)
 - 기기 언어가 한국어면 한국어, 그 밖의 언어면 영어 화면이 나온다.
 - 앱을 다시 켰을 때 "업데이트 중" 화면이 뜨고 최신 화면으로 바뀌면 OTA 가 동작하는 것이다.
 - App Bundle 탐색기의 "현지화" 항목에 ko, en 만 나온다.
 
-6. 프로덕션에 올릴 때 바꿀 것 (이번 빌드에는 해당 없음)
-- AndroidManifest.xml 의 AdMob 앱 ID 를 실제 값으로 교체
-- .env.production 에 VITE_ADMOB_REWARDED_ID=실제 보상형 광고 단위 ID 를 넣고 다시 빌드
-- versionCode 를 다시 올림
+5. 저장소에 올리지 않는 것
+- .env.production, 키스토어(*.jks, *.keystore, keystore.properties), client_secret_*.json
 ```
 
 ## 알려진 제한사항
