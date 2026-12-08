@@ -34,6 +34,10 @@ dist-ssr/
 .wrangler/
 # Google Cloud Console 에서 내려받은 OAuth 클라이언트 비밀 파일
 client_secret_*.json
+# 안드로이드 서명 키 (android/ 밖에 두더라도 올라가지 않게)
+*.jks
+*.keystore
+keystore.properties
 # Worker 로컬 비밀값 (JWT 키, OAuth client secret)
 .dev.vars
 .dev.vars.*
